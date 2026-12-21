@@ -14,11 +14,16 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 PORTAL = "https://pnd.cezdistribuce.cz/cezpnd2/external/dashboard/view"
-Z_ROOT = Path(os.environ.get("CEZ_OUTPUT_DIR", r"Z:\ZALOHA\07_CODEX\outputs\cez-distribuce")).expanduser()
-PENDING_ROOT = Path(os.environ.get("CEZ_PENDING_DIR", str(Path.home() / "Codex/pending-Z/outputs/cez-distribuce"))).expanduser()
+Z_ROOT = Path(os.environ.get("CEZ_OUTPUT_DIR", Path.home() / "cez-distribuce")).expanduser()
+PENDING_ROOT = Path(os.environ.get("CEZ_PENDING_DIR", Path.home() / "cez-distribuce-pending")).expanduser()
 MAX_BYTES = 20 * 1024 * 1024
+
+
+def check_output_root(root):
+    if not root.is_absolute() or any(part.lower().startswith("onedrive") for part in root.parts):
+        raise ValueError("Zadejte absolutní cestu k úložišti mimo OneDrive.")
 
 
 def source_file(path):
@@ -37,9 +42,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def load_csv(path, header_row=1, encoding=None, delimiter=None):
-    p = source_file(path)
-    data = p.read_bytes()
+def decode_export(data, encoding=None):
     if not data or len(data) > MAX_BYTES:
         raise ValueError("Prázdný nebo příliš velký soubor.")
     if encoding is not None and encoding not in ("utf-8-sig", "utf-8", "cp1250"):
@@ -52,8 +55,15 @@ def load_csv(path, header_row=1, encoding=None, delimiter=None):
             continue
     else:
         raise ValueError("Kódování CSV se nepodařilo rozpoznat.")
-    if "\x00" in text or text.lstrip().lower().startswith(("<!doctype html", "<html")):
+    if not text.strip() or "\x00" in text or text.lstrip("\ufeff \t\r\n").lower().startswith(("<!doctype html", "<html", "<head", "<form")):
         raise ValueError("Soubor není textový CSV export; může jít o přihlašovací stránku.")
+    return text, enc
+
+
+def load_csv(path, header_row=1, encoding=None, delimiter=None):
+    p = source_file(path)
+    data = p.read_bytes()
+    text, enc = decode_export(data, encoding)
     if delimiter is None:
         try:
             delimiter = csv.Sniffer().sniff(text[:65536], delimiters=";\t,").delimiter
@@ -270,8 +280,10 @@ def save_export(path, label):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", label):
         raise ValueError("label: 1 až 80 znaků latinky bez diakritiky, číslic, podtržítka nebo pomlčky.")
     data = p.read_bytes()
-    if not data or len(data) > MAX_BYTES:
-        raise ValueError("Prázdný nebo příliš velký soubor.")
+    # Check the same bytes we copy, even when called without inspect_csv.
+    decode_export(data)
+    check_output_root(Z_ROOT)
+    check_output_root(PENDING_ROOT)
     if Z_ROOT.parent.is_dir():
         try:
             return save_to_root(p, data, label, Z_ROOT, True)
@@ -283,6 +295,7 @@ def save_export(path, label):
 def list_exports():
     files = []
     for root, z_verified in ((Z_ROOT, True), (PENDING_ROOT, False)):
+        check_output_root(root)
         try:
             for p in root.iterdir():
                 if p.is_file() and p.suffix.lower() in (".csv", ".tsv"):
@@ -298,6 +311,8 @@ def list_exports():
 
 
 def cez_status():
+    check_output_root(Z_ROOT)
+    check_output_root(PENDING_ROOT)
     try:
         ZoneInfo("Europe/Prague")
         tz_available = True
@@ -338,7 +353,7 @@ TOOLS = [
     ("cez_status", "Stav místního pluginu a pravdivé rozlišení portálu a nepřipojeného API ČEZ.", schema(), True, cez_status),
     ("inspect_csv", "Prohlédne místní CSV/TSV a vrátí sloupce, nejvýše 5 řádků a SHA256. Neověřuje význam dat ČEZ.", schema(CSV_ARGS, ["path"]), True, inspect_csv),
     ("summarize_csv", "Spočítá explicitně zvolenou sérii CSV. Vyžaduje význam veličiny, jednotku a čas; neúplnost ani statusy neodhaduje.", schema(SUMMARY_ARGS, ["path", "timestamp_column", "value_column", "time_format", "quantity", "unit"]), True, summarize_csv),
-    ("save_export", "Uchová místní originální CSV v určeném úložišti Z nebo pending-Z a ověří SHA256; nepřepisuje odlišné soubory.", schema({"path": TEXT, "label": TEXT}, ["path", "label"]), False, save_export),
+    ("save_export", "Uchová originální CSV v hlavním či záložním úložišti a ověří SHA256. Odlišné soubory nepřepisuje.", schema({"path": TEXT, "label": TEXT}, ["path", "label"]), False, save_export),
     ("list_exports", "Seznam nejvýše 100 místních exportů pluginu; neskenuje jiné složky NAS.", schema(), True, list_exports),
 ]
 

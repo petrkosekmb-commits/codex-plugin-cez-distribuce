@@ -27,7 +27,9 @@ Příklady zadání: „Přečti dostupné elektroměry v ČEZ Distribuce“, �
 - `save_export`: uchování originálu s ověřením kopie.
 - `list_exports`: seznam exportů v cílových složkách.
 
-Vlastní hlavní úložiště nastavte proměnnou `CEZ_OUTPUT_DIR`, záložní složku `CEZ_PENDING_DIR` před spuštěním Codexu. Výchozí cesty jsou `Z:\ZALOHA\07_CODEX\outputs\cez-distribuce` a `%USERPROFILE%\Codex\pending-Z\outputs\cez-distribuce`. Použijte absolutní cesty mimo OneDrive. Plugin záložní složku sám nesynchronizuje a neobsahuje plánovač. Příznaky `z_verified` a `stored_on_z` označují hlavní úložiště i při jeho přenastavení.
+Vlastní hlavní úložiště nastavte proměnnou `CEZ_OUTPUT_DIR`, záložní složku `CEZ_PENDING_DIR` před spuštěním Codexu. Výchozí cesty jsou `%USERPROFILE%\cez-distribuce` a `%USERPROFILE%\cez-distribuce-pending`. Použijte absolutní cesty mimo OneDrive. Plugin záložní složku sám nesynchronizuje a neobsahuje plánovač. Příznaky `z_verified` a `stored_on_z` označují hlavní úložiště i při jeho přenastavení.
+
+Při přechodu na verzi 0.1.5 zkontrolujte cesty pomocí `cez_status`. Výchozí úložiště je nyní místní. Původní umístění lze zachovat oběma proměnnými. Plugin nepřesouvá starší soubory. Před kopírováním odmítne prázdný obsah i běžné přihlašovací stránky HTML. Formát a význam dat vždy ověřte přes `inspect_csv`.
 
 Podrobnosti: [návod pluginu](plugins/cez-distribuce/README.cs.md), [postup pro portál](plugins/cez-distribuce/skills/cez-distribuce/references/portal.md), [možnosti API](plugins/cez-distribuce/skills/cez-distribuce/references/api.md).
 

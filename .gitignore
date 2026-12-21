@@ -8,3 +8,9 @@ __pycache__/
 *.log
 outputs/
 config.local.*
+*.har
+*.xlsx
+*.pfx
+*.p12
+*.pem
+*.key

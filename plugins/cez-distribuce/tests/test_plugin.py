@@ -162,6 +162,35 @@ class CSVTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cez.inspect_csv(path=str(self.csv))
 
+    def test_direct_save_refuses_html_and_empty_or_binary_files_before_copy(self):
+        with patch.object(cez, "save_to_root") as save:
+            for content in ("  <!DOCTYPE html><html>", "<HTML lang='cs'>", "<form>", "  \n", "a\x00b"):
+                with self.subTest(content=content), self.assertRaises(ValueError):
+                    cez.save_export(self.write(content), "test")
+            save.assert_not_called()
+
+    def test_relative_or_onedrive_settings_refused_before_save_or_list(self):
+        self.write("Čas;Hodnota\n01.09.2026 00:00;1\n")
+        for invalid in (Path("relative"), self.root / "OneDrive" / "exports"):
+            with self.subTest(invalid=invalid), patch.object(cez, "Z_ROOT", invalid):
+                with self.assertRaises(ValueError):
+                    cez.save_export(str(self.csv), "test")
+                with self.assertRaises(ValueError):
+                    cez.list_exports()
+
+    def test_defaults_are_local_and_override_is_explicit(self):
+        import os
+        env = {k:v for k,v in os.environ.items() if k.upper() not in ("CEZ_OUTPUT_DIR", "CEZ_PENDING_DIR")}
+        def status():
+            command = [sys.executable, "-B", "-c",
+                       "import json, server; print(json.dumps(server.cez_status()))"]
+            return json.loads(subprocess.check_output(command, cwd=ROOT, env=env, timeout=15))
+        defaults = status()
+        self.assertEqual(Path(defaults["final_root"]), Path.home() / "cez-distribuce")
+        self.assertEqual(Path(defaults["pending_root"]), Path.home() / "cez-distribuce-pending")
+        env["CEZ_OUTPUT_DIR"] = str(self.root / "custom")
+        self.assertEqual(status()["final_root"], env["CEZ_OUTPUT_DIR"])
+
     def test_save_sha_fallback_and_no_overwrite(self):
         self.write("Čas;Hodnota\n01.09.2026 00:00;1\n")
         data = self.csv.read_bytes()
